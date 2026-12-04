@@ -1,0 +1,12 @@
+# Dokploy example only. Do not use this file as a secret store.
+services:
+  nginx:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.rt-ocr.rule=Host(`example.invalid`)
+      - traefik.http.services.rt-ocr.loadbalancer.server.port=80
+  laravel-app:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      SESSION_SECURE_COOKIE: "true"

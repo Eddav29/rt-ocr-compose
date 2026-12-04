@@ -1,0 +1,167 @@
+name: rt-ocr
+
+x-laravel-build: &laravel-build
+  context: ../pendataan-ocr
+  dockerfile: ../rt-ocr-compose/docker/php/Dockerfile
+  target: production
+  additional_contexts:
+    docker: .
+
+services:
+  laravel-app:
+    build: *laravel-build
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_KEY: ${APP_KEY:-}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8081}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
+      DB_USERNAME: ${DB_USERNAME:-pendataan}
+      DB_PASSWORD: ${DB_PASSWORD:-pendataanocr123?!;}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: ${CACHE_STORE:-file}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      SESSION_DRIVER: ${SESSION_DRIVER:-file}
+      OCR_SERVICE_URL: http://fastapi:8000
+      OCR_SERVICE_KEY: ${OCR_SERVICE_KEY:-}
+      OCR_TIMEOUT: ${OCR_TIMEOUT:-25}
+      OCR_RETRIES: ${OCR_RETRIES:-1}
+      OCR_RETRY_DELAY_MS: ${OCR_RETRY_DELAY_MS:-1000}
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      fastapi:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php-fpm", "-t"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nginx:
+    build:
+      context: ../pendataan-ocr
+      dockerfile: ../rt-ocr-compose/docker/nginx/Dockerfile
+      additional_contexts:
+        docker: .
+    depends_on:
+      laravel-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  laravel-worker:
+    build: *laravel-build
+    user: "www-data"
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=1", "--timeout=75", "--max-jobs=500", "--max-time=3600"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_KEY: ${APP_KEY:-}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
+      DB_USERNAME: ${DB_USERNAME:-pendataan}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      CACHE_STORE: file
+      OCR_SERVICE_URL: http://fastapi:8000
+      OCR_SERVICE_KEY: ${OCR_SERVICE_KEY:-}
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      fastapi:
+        condition: service_healthy
+
+  laravel-scheduler:
+    build: *laravel-build
+    user: "www-data"
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_KEY: ${APP_KEY:-}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
+      DB_USERNAME: ${DB_USERNAME:-pendataan}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: file
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  fastapi:
+    build:
+      context: ../fast-api
+      dockerfile: ../rt-ocr-compose/docker/fastapi/Dockerfile
+    environment:
+      ENVIRONMENT: ${OCR_ENVIRONMENT:-production}
+      OCR_SERVICE_KEY: ${OCR_SERVICE_KEY:-}
+      KTP_WEIGHTS_PATH: ${KTP_WEIGHTS_PATH:-model/ktp/weights/best.pt}
+      SIM_WEIGHTS_PATH: ${SIM_WEIGHTS_PATH:-model/sim/best_sim_yolo26n.pt}
+      KTM_WEIGHTS_PATH: ${KTM_WEIGHTS_PATH:-model/ktm/best_ktm_yolo26n.pt}
+      YOLO_DEVICE: cpu
+      PADDLE_CPU_THREADS: ${PADDLE_CPU_THREADS:-2}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+      OCR_MAX_SECONDS: ${OCR_MAX_SECONDS:-25}
+    volumes:
+      - ${FASTAPI_MODEL_PATH:-../fast-api/model}:/app/model:ro
+      - fastapi_model_cache:/root/.paddlex
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
+  mysql:
+    image: mysql:8.4.7
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-pendataan_rt}
+      MYSQL_USER: ${DB_USERNAME:-pendataan}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+      TZ: Asia/Jakarta
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--innodb-buffer-pool-size=256M", "--max-connections=40"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  laravel_storage:
+  mysql_data:
+  redis_data:
+  fastapi_model_cache:
