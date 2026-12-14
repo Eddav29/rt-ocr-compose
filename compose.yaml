@@ -20,15 +20,15 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
       DB_USERNAME: ${DB_USERNAME:-pendataan}
-      DB_PASSWORD: ${DB_PASSWORD:-pendataanocr123?!;}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi melalui environment eksternal}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CACHE_STORE: ${CACHE_STORE:-file}
-      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
-      SESSION_DRIVER: ${SESSION_DRIVER:-file}
+      CACHE_STORE: ${CACHE_STORE:-redis}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
+      SESSION_DRIVER: ${SESSION_DRIVER:-redis}
       OCR_SERVICE_URL: http://fastapi:8000
       OCR_SERVICE_KEY: ${OCR_SERVICE_KEY:-}
-      OCR_TIMEOUT: ${OCR_TIMEOUT:-25}
+      OCR_TIMEOUT: ${OCR_TIMEOUT:-60}
       OCR_RETRIES: ${OCR_RETRIES:-1}
       OCR_RETRY_DELAY_MS: ${OCR_RETRY_DELAY_MS:-1000}
     volumes:
@@ -71,13 +71,16 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
       DB_USERNAME: ${DB_USERNAME:-pendataan}
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi melalui environment eksternal}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
-      CACHE_STORE: file
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
+      CACHE_STORE: redis
       OCR_SERVICE_URL: http://fastapi:8000
       OCR_SERVICE_KEY: ${OCR_SERVICE_KEY:-}
+      OCR_TIMEOUT: ${OCR_TIMEOUT:-60}
+      OCR_RETRIES: ${OCR_RETRIES:-1}
+      OCR_RETRY_DELAY_MS: ${OCR_RETRY_DELAY_MS:-1000}
     volumes:
       - laravel_storage:/var/www/html/storage
     depends_on:
@@ -98,10 +101,10 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-pendataan_rt}
       DB_USERNAME: ${DB_USERNAME:-pendataan}
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi melalui environment eksternal}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CACHE_STORE: file
+      CACHE_STORE: redis
     volumes:
       - laravel_storage:/var/www/html/storage
     depends_on:
@@ -121,7 +124,7 @@ services:
       YOLO_DEVICE: cpu
       PADDLE_CPU_THREADS: ${PADDLE_CPU_THREADS:-2}
       OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
-      OCR_MAX_SECONDS: ${OCR_MAX_SECONDS:-25}
+      OCR_MAX_SECONDS: ${OCR_MAX_SECONDS:-60}
     volumes:
       - ${FASTAPI_MODEL_PATH:-../fast-api/model}:/app/model:ro
       - fastapi_model_cache:/root/.paddlex
@@ -137,8 +140,8 @@ services:
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-pendataan_rt}
       MYSQL_USER: ${DB_USERNAME:-pendataan}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi melalui environment eksternal}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD wajib diisi melalui environment eksternal}
       TZ: Asia/Jakarta
     command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--innodb-buffer-pool-size=256M", "--max-connections=40"]
     volumes:
